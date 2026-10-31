@@ -1,5 +1,10 @@
 # wp-deployer Changelog
 
+## Unreleased
+- Updated: dependencies (chalk 6, fs-extra 11.4.1)
+- Updated: dev dependencies (eslint 10, neostandard 0.14)
+- Updated: minimum Node.js version to 22.13.0
+
 ## 2.1.0 - 2026-08-05
 - Added: standalone `wp-deployer.json` config file support
 - Added: `--config <path>` flag to use a custom config file
