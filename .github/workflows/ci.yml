@@ -18,34 +18,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      - run: npm ci
-
-      - run: npm run lint
-
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # Draft PRs are not mergeable yet; don't spend runners on them.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
       matrix:
-        node-version: [22, 24]
+        # Full matrix on pushes; PRs test the minimum supported Node only.
+        node-version: ${{ github.event_name == 'pull_request' && fromJSON('[22]') || fromJSON('[22, 24]') }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
 
       - run: npm ci
+
+      - run: npm run lint
+        if: matrix.node-version == 22
 
       - run: npm test
