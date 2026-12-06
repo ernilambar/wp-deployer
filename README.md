@@ -69,15 +69,15 @@ On a **shared** computer, review SVN’s credential storage and clear saved auth
 
 ## Settings
 
-* **slug** : Plugin or theme slug; Default: `name` value in `package.json`
-* **username** : WordPress repository username; This is required.
+* **slug** : Plugin or theme slug; lowercase letters, numbers, and hyphens only. Default: `name` value in `package.json`
+* **username** : WordPress repository username; letters, numbers, dots, underscores, hyphens, and `@`. This is required.
 * **repoType**: Repo type; `plugin` or `theme`; Default: `plugin`.
 * **buildDir**: The directory where your theme or plugin exists as you want it on the repo. Default: `dist`
 * **deployTrunk**: Whether to deploy to trunk. This could be set to false to only commit the assets directory. Applies for `plugin` only; Default: `true`
 * **deployTag**: Whether to create a tag for this version from trunk after a trunk deploy. Set to `false` to skip tagging. If `true`, `deployTrunk` must also be `true` (tag-only deploys are not supported). Applies for `plugin` only; Default: `true`
 * **deployAssets**: Whether to deploy assets. Applies for `plugin` only; Default: `false`
 * **assetsDir**: The directory where your plugins assets are kept; Default: `.wordpress-org`
-* **tmpDir**: Parent directory for the SVN working copy (`slug` is appended). Default: system temp directory from `os.tmpdir()` (not hard-coded `/tmp`).
+* **tmpDir**: Absolute parent directory for the SVN working copy (`slug` is appended). Default: system temp directory from `os.tmpdir()` (not hard-coded `/tmp`).
 * **maxBuffer**: Maximum captured SVN output in bytes (for `svn status` / `svn add`). Raise it for very large repositories. Default: `10485760` (10 MB).
 * **earlierVersion**: Last released version. Applies for `theme` only; This is required if `repoType` is `theme`.
 

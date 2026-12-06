@@ -60,7 +60,7 @@ describe('resolveSettings', () => {
   it('returns invalid_username when username contains disallowed characters', () => {
     const withSpace = resolveSettings({ ...basePkg, wpDeployer: { username: 'jane doe' } })
     assert.strictEqual(withSpace.error, 'invalid_username')
-    assert.ok(withSpace.errorMessage && /letters, numbers, hyphens, and underscores/.test(withSpace.errorMessage))
+    assert.ok(withSpace.errorMessage && /letters, numbers, dots, underscores, hyphens, and @/.test(withSpace.errorMessage))
 
     const withQuote = resolveSettings({ ...basePkg, wpDeployer: { username: 'jane"doe' } })
     assert.strictEqual(withQuote.error, 'invalid_username')
@@ -69,11 +69,14 @@ describe('resolveSettings', () => {
     assert.strictEqual(withSemicolon.error, 'invalid_username')
   })
 
-  it('accepts username with only alphanumeric, hyphen, and underscore', () => {
+  it('accepts username with letters, numbers, dots, underscores, hyphens, and @', () => {
     assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'jane' } }).error, null)
     assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'jane_doe' } }).error, null)
     assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'jane-doe-99' } }).error, null)
     assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'User123' } }).error, null)
+    assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'john.doe' } }).error, null)
+    assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'john@doe' } }).error, null)
+    assert.strictEqual(resolveSettings({ ...basePkg, wpDeployer: { username: 'john.doe@example.com' } }).error, null)
   })
 
   it('defaults url to plugins.svn.wordpress.org for plugin', () => {
@@ -277,6 +280,50 @@ describe('resolveSettings', () => {
     const pkg = { name: '@acme/my-plugin', version: '1.0.0', wpDeployer: { username: 'jane' } }
     const { error } = resolveSettings(pkg)
     assert.strictEqual(error, 'invalid_slug')
+  })
+
+  it('returns invalid_slug when package.json has no name', () => {
+    const { error } = resolveSettings({ version: '1.0.0', wpDeployer: { username: 'jane' } })
+    assert.strictEqual(error, 'invalid_slug')
+  })
+
+  it('accepts WordPress.org slug characters', () => {
+    for (const slug of ['my-plugin', 'plugin2', '2fa', 'a-b-c']) {
+      const pkg = { ...basePkg, wpDeployer: { username: 'jane', slug } }
+      assert.strictEqual(resolveSettings(pkg).error, null, slug)
+    }
+  })
+
+  it('returns invalid_slug for uppercase, dots, underscores, or spaces', () => {
+    for (const slug of ['My-Plugin', 'my.plugin', 'my_plugin', 'my plugin']) {
+      const pkg = { ...basePkg, wpDeployer: { username: 'jane', slug } }
+      const { error, errorMessage } = resolveSettings(pkg)
+      assert.strictEqual(error, 'invalid_slug', slug)
+      assert.ok(/lowercase letters, numbers, and hyphens/.test(errorMessage), slug)
+    }
+  })
+
+  it('returns invalid_config when tmpDir is not absolute', () => {
+    for (const tmpDir of ['tmp', './tmp', 'relative/path']) {
+      const pkg = { ...basePkg, wpDeployer: { username: 'jane', tmpDir } }
+      const { error, errorMessage } = resolveSettings(pkg)
+      assert.strictEqual(error, 'invalid_config', tmpDir)
+      assert.ok(/tmpDir must be an absolute path/.test(errorMessage), tmpDir)
+    }
+  })
+
+  it('returns invalid_config when tmpDir is not a string', () => {
+    const pkg = { ...basePkg, wpDeployer: { username: 'jane', tmpDir: 123 } }
+    const { error, errorMessage } = resolveSettings(pkg)
+    assert.strictEqual(error, 'invalid_config')
+    assert.ok(/tmpDir must be an absolute path/.test(errorMessage))
+  })
+
+  it('accepts an absolute tmpDir containing spaces', () => {
+    const pkg = { ...basePkg, wpDeployer: { username: 'jane', tmpDir: '/var/tmp/my cache' } }
+    const { settings, error } = resolveSettings(pkg)
+    assert.strictEqual(error, null)
+    assert.strictEqual(settings.svnPath, path.join('/var/tmp/my cache', 'my-plugin'))
   })
 
   it('returns invalid_config when merged settings fail JSON Schema (wrong type)', () => {
