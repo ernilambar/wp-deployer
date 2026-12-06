@@ -17,16 +17,14 @@ import { fileURLToPath } from 'node:url'
 import fs from 'fs-extra'
 import chalk from 'chalk'
 import minimist from 'minimist'
-import { exec as execCb } from 'child_process'
-import { promisify } from 'util'
 import { resolveSettings } from './lib/config.js'
 import { loadConfigSource } from './lib/config-source.js'
-import { createPluginSteps, createThemeSteps } from './lib/steps.js'
+import { createPluginSteps, createThemeSteps, createSvnExec } from './lib/steps.js'
 import { runPreflightSync } from './lib/preflight.js'
 import { DeployError } from './lib/deploy-error.js'
 import { EXIT_SUCCESS, EXIT_CONFIG, EXIT_RUNTIME, EXIT_SIGINT } from './lib/exit-codes.js'
 
-const exec = promisify(execCb)
+const exec = createSvnExec()
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -68,9 +66,6 @@ if (argv.version) {
 
 const pkgPath = path.join(process.cwd(), 'package.json')
 const pkg = fs.readJsonSync(pkgPath)
-
-const awk = process.platform === 'win32' ? 'gawk' : 'awk'
-const noRunIfEmpty = process.platform !== 'darwin' ? '--no-run-if-empty ' : ''
 
 process.on('SIGINT', () => {
   console.error(chalk.yellow('Interrupted.'))
@@ -139,7 +134,7 @@ const wpDeployer = async () => {
   }
 
   try {
-    runPreflightSync(settings, { fs, awk })
+    runPreflightSync(settings, { fs })
   } catch (e) {
     if (e instanceof DeployError) {
       console.error(chalk.red(e.message))
@@ -148,7 +143,7 @@ const wpDeployer = async () => {
     throw e
   }
 
-  const helpers = { exec, fs, awk, noRunIfEmpty, dryRun }
+  const helpers = { exec, fs, dryRun }
   const steps = settings.repoType === 'plugin'
     ? createPluginSteps(settings, helpers)
     : createThemeSteps(settings, helpers)

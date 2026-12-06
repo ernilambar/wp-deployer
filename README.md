@@ -4,7 +4,7 @@ Deploy WordPress plugin and theme to the WordPress.org plugin and theme director
 
 ## Install
 
-Requires **Node 22 or later**.
+Requires **Node 22 or later**. Supported on **POSIX systems only** (Linux, macOS); Windows is untested.
 
 ```sh
 npm install --save-dev wp-deployer
@@ -78,6 +78,7 @@ On a **shared** computer, review SVN’s credential storage and clear saved auth
 * **deployAssets**: Whether to deploy assets. Applies for `plugin` only; Default: `false`
 * **assetsDir**: The directory where your plugins assets are kept; Default: `.wordpress-org`
 * **tmpDir**: Parent directory for the SVN working copy (`slug` is appended). Default: system temp directory from `os.tmpdir()` (not hard-coded `/tmp`).
+* **maxBuffer**: Maximum captured SVN output in bytes (for `svn status` / `svn add`). Raise it for very large repositories. Default: `10485760` (10 MB).
 * **earlierVersion**: Last released version. Applies for `theme` only; This is required if `repoType` is `theme`.
 
 ## Example

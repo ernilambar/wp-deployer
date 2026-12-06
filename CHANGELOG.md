@@ -1,6 +1,10 @@
 # wp-deployer Changelog
 
 ## Unreleased
+- Fixed: deploy commands no longer run through a shell, so filenames with spaces or `@` and stale dotfiles deploy correctly
+- Fixed: checkout, commit, and tag operations stream SVN output and prompts live instead of buffering
+- Changed: default `maxBuffer` raised to 10 MB for large working copies
+- Added: POSIX-only support statement (Linux, macOS; Windows untested)
 - Updated: dependencies (chalk 6, fs-extra 11.4.1)
 - Updated: dev dependencies (eslint 10, neostandard 0.14)
 - Updated: minimum Node.js version to 22.13.0

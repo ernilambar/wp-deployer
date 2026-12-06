@@ -21,7 +21,7 @@ describe('runPreflightSync', () => {
       readdirSync: () => ['file']
     }
     assert.throws(
-      () => runPreflightSync(basePlugin, { fs, awk: 'awk' }, { checkCommands: false }),
+      () => runPreflightSync(basePlugin, { fs }, { checkCommands: false }),
       (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /buildDir does not exist/.test(e.message)
     )
   })
@@ -33,7 +33,7 @@ describe('runPreflightSync', () => {
       readdirSync: () => []
     }
     assert.throws(
-      () => runPreflightSync(basePlugin, { fs, awk: 'awk' }, { checkCommands: false }),
+      () => runPreflightSync(basePlugin, { fs }, { checkCommands: false }),
       (e) => e instanceof DeployError && /buildDir is empty/.test(e.message)
     )
   })
@@ -47,7 +47,7 @@ describe('runPreflightSync', () => {
     assert.doesNotThrow(() =>
       runPreflightSync(
         { ...basePlugin, deployTrunk: false, deployTag: false },
-        { fs, awk: 'awk' },
+        { fs },
         { checkCommands: false }
       )
     )
@@ -67,7 +67,7 @@ describe('runPreflightSync', () => {
       () =>
         runPreflightSync(
           { ...basePlugin, deployAssets: true },
-          { fs, awk: 'awk' },
+          { fs },
           { checkCommands: false }
         ),
       (e) => e instanceof DeployError && /assetsDir does not exist/.test(e.message)

@@ -1,32 +1,27 @@
 /**
  * End-to-end smoke tests against a local repository created with svnadmin create.
- * Skipped automatically when svnadmin / svn / awk are unavailable (e.g. minimal CI images).
+ * Skipped automatically when svnadmin / svn are unavailable (e.g. minimal CI images).
  */
 
 import path from 'node:path'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { execFileSync, exec as execCb } from 'node:child_process'
-import { promisify } from 'node:util'
+import { execFileSync } from 'node:child_process'
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import fs from 'fs-extra'
 import { resolveSettings } from '../lib/config.js'
 import { validateSvnUrl } from '../lib/validators/index.js'
-import { createPluginSteps, createThemeSteps } from '../lib/steps.js'
+import { createPluginSteps, createThemeSteps, createSvnExec } from '../lib/steps.js'
 import { runPreflightSync } from '../lib/preflight.js'
 
-const exec = promisify(execCb)
-
-const awk = process.platform === 'win32' ? 'gawk' : 'awk'
-const noRunIfEmpty = process.platform !== 'darwin' ? '--no-run-if-empty ' : ''
+const exec = createSvnExec()
 
 function svnToolsAvailable () {
   try {
     execFileSync('svnadmin', ['--version'], { stdio: 'ignore' })
     execFileSync('svn', ['--version'], { stdio: 'ignore' })
-    execFileSync('awk', ['BEGIN { exit 0 }'], { stdio: 'ignore' })
     return true
   } catch {
     return false
@@ -43,7 +38,7 @@ function svnRun (args, options = {}) {
   return execFileSync('svn', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim()
 }
 
-function createPluginRepo (root) {
+function createPluginRepo (root, files = { 'readme.txt': 'seed\n' }) {
   const repoDir = path.join(root, 'repo')
   mkdirSync(repoDir)
   execFileSync('svnadmin', ['create', repoDir], { stdio: 'ignore' })
@@ -51,7 +46,9 @@ function createPluginRepo (root) {
 
   const importRoot = path.join(root, 'import-plugin')
   mkdirSync(path.join(importRoot, 'trunk'), { recursive: true })
-  writeFileSync(path.join(importRoot, 'trunk', 'readme.txt'), 'seed\n')
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(path.join(importRoot, 'trunk', name), content)
+  }
   svnRun(['import', importRoot, url, '-m', 'init'])
   svnRun(['mkdir', `${url}tags`, '-m', 'tags'])
 
@@ -112,8 +109,8 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
     assert.strictEqual(error, null)
     const settings = withLocalSvnUrl(resolved, url)
 
-    const helpers = { exec, fs, awk, noRunIfEmpty, dryRun: false }
-    runPreflightSync(settings, { fs, awk }, { checkCommands: false })
+    const helpers = { exec, fs, dryRun: false }
+    runPreflightSync(settings, { fs }, { checkCommands: false })
 
     const steps = createPluginSteps(settings, helpers)
     let s = settings
@@ -159,8 +156,8 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
     assert.strictEqual(error, null)
     const settings = withLocalSvnUrl(resolved, url)
 
-    const helpers = { exec, fs, awk, noRunIfEmpty, dryRun: true }
-    runPreflightSync(settings, { fs, awk }, { checkCommands: false })
+    const helpers = { exec, fs, dryRun: true }
+    runPreflightSync(settings, { fs }, { checkCommands: false })
 
     const steps = createPluginSteps(settings, helpers)
     let s = settings
@@ -174,6 +171,61 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
     const trunkWc = path.join(settings.svnPath, 'trunk')
     const st = svnRun(['status', '--ignore-externals'], { cwd: trunkWc })
     assert.ok(/new\.php/.test(st), `expected uncommitted file in WC, got:\n${st}`)
+  })
+
+  it('plugin: handles spaces and @ in filenames and removes stale dotfiles', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'wpdep-e2e-special-'))
+    const { url } = createPluginRepo(root, {
+      'readme.txt': 'seed\n',
+      'old file.php': 'old\n',
+      'icon@2x.png': 'old icon\n',
+      '.stale-dotfile': 'stale\n'
+    })
+
+    const buildDir = path.join(root, 'dist')
+    mkdirSync(buildDir, { recursive: true })
+    writeFileSync(path.join(buildDir, 'my file.php'), '<?php\n// spaced\n')
+    writeFileSync(path.join(buildDir, 'icon@2x.png'), 'new icon\n')
+    writeFileSync(path.join(buildDir, '.htaccess'), 'deny from all\n')
+
+    const pkg = {
+      name: 'special-pkg',
+      version: '1.0.0',
+      wpDeployer: {
+        username: 'e2euser',
+        slug: 'e2e-special',
+        tmpDir: path.join(root, 'wc'),
+        buildDir: path.join(buildDir) + path.sep,
+        deployTrunk: true,
+        deployTag: true,
+        deployAssets: false
+      }
+    }
+
+    const { settings: resolved, error } = resolveSettings(pkg)
+    assert.strictEqual(error, null)
+    const settings = withLocalSvnUrl(resolved, url)
+
+    const helpers = { exec, fs, dryRun: false }
+    runPreflightSync(settings, { fs }, { checkCommands: false })
+
+    const steps = createPluginSteps(settings, helpers)
+    let s = settings
+    for (const step of steps) {
+      s = await step(s)
+    }
+
+    const trunkList = svnRun(['ls', `${url}trunk`])
+    assert.ok(trunkList.includes('my file.php'), `trunk listing: ${trunkList}`)
+    assert.ok(trunkList.includes('icon@2x.png'), `trunk listing: ${trunkList}`)
+    assert.ok(trunkList.includes('.htaccess'), `trunk listing: ${trunkList}`)
+    assert.ok(!trunkList.includes('old file.php'), `stale spaced file: ${trunkList}`)
+    assert.ok(!trunkList.includes('readme.txt'), `stale file: ${trunkList}`)
+    assert.ok(!trunkList.includes('.stale-dotfile'), `stale dotfile: ${trunkList}`)
+
+    const tagList = svnRun(['ls', `${url}tags/1.0.0`])
+    assert.ok(tagList.includes('my file.php'), `tag listing: ${tagList}`)
+    assert.ok(!tagList.includes('.stale-dotfile'), `tag stale dotfile: ${tagList}`)
   })
 
   it('theme: pipeline commits newVersion directory from earlierVersion tag', async () => {
@@ -202,8 +254,8 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
     assert.strictEqual(error, null)
     const settings = withLocalSvnUrl(resolved, url)
 
-    const helpers = { exec, fs, awk, noRunIfEmpty, dryRun: false }
-    runPreflightSync(settings, { fs, awk }, { checkCommands: false })
+    const helpers = { exec, fs, dryRun: false }
+    runPreflightSync(settings, { fs }, { checkCommands: false })
 
     const steps = createThemeSteps(settings, helpers)
     let s = settings

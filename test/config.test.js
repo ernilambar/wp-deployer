@@ -18,7 +18,7 @@ describe('getDefaults', () => {
     assert.strictEqual(d.username, '')
     assert.ok(!Object.prototype.hasOwnProperty.call(d, 'url'))
     assert.strictEqual(d.tmpDir, os.tmpdir())
-    assert.strictEqual(d.maxBuffer, 200 * 1024)
+    assert.strictEqual(d.maxBuffer, 10 * 1024 * 1024)
   })
 
   it('uses pkg.name for mainFile default', () => {
@@ -230,7 +230,7 @@ describe('resolveSettings', () => {
     assert.strictEqual(error, null)
     assert.strictEqual(settings.username, 'alice')
     assert.strictEqual(settings.assetsDir, '.wordpress-org')
-    assert.strictEqual(settings.maxBuffer, 200 * 1024)
+    assert.strictEqual(settings.maxBuffer, 10 * 1024 * 1024)
     assert.strictEqual(settings.mainFile, 'my-plugin.php', 'mainFile follows slug when not set in wpDeployer')
   })
 
