@@ -46,4 +46,6 @@ jobs:
       - run: npm run lint
         if: matrix.node-version == 22
 
+      - run: sudo apt-get update && sudo apt-get install -y subversion
+
       - run: npm test

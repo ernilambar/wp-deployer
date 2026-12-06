@@ -1,6 +1,7 @@
 /**
  * End-to-end smoke tests against a local repository created with svnadmin create.
- * Skipped automatically when svnadmin / svn are unavailable (e.g. minimal CI images).
+ * Skipped automatically when svnadmin / svn are unavailable locally. In CI the
+ * suite fails if the tools are missing.
  */
 
 import path from 'node:path'
@@ -28,6 +29,16 @@ function svnToolsAvailable () {
   } catch {
     return false
   }
+}
+
+const svnToolsReady = svnToolsAvailable()
+
+if (process.env.CI && !svnToolsReady) {
+  describe('SVN fixture e2e prerequisites', () => {
+    it('requires svn and svnadmin in CI', () => {
+      assert.fail('svn/svnadmin not found on PATH in CI. Install subversion before running tests.')
+    })
+  })
 }
 
 function repoFileUrl (repoDir) {
@@ -98,7 +109,7 @@ async function runSteps (steps, settings) {
   return s
 }
 
-describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, () => {
+describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsReady }, () => {
   it('plugin: full pipeline commits trunk, creates tag, and tag matches build', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'wpdep-e2e-p-'))
     const { url } = createPluginRepo(root)

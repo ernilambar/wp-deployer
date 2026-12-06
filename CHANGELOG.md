@@ -7,6 +7,7 @@
 - Fixed: plugin deploys abort before committing trunk when `tags/<version>` already exists
 - Fixed: theme deploys abort before touching an existing `newVersion`
 - Fixed: theme deploys verify `earlierVersion` exists and check out only that version
+- Fixed: CI installs Subversion and fails when `svn` / `svnadmin` are missing, so e2e tests no longer skip silently
 - Fixed: each run uses a private `wp-deployer-<slug>-*` working directory under `tmpDir` instead of a predictable shared path
 - Changed: unknown CLI options and stray arguments are rejected with exit code 1 instead of being ignored
 - Changed: the working-copy path is printed on dry-run and on failure
