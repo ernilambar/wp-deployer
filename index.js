@@ -28,10 +28,16 @@ const exec = createSvnExec()
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+const unknownArgs = []
+
 const argv = minimist(process.argv.slice(2), {
   boolean: ['help', 'version', 'assets', 'dry-run'],
   string: ['config'],
-  alias: { h: 'help', v: 'version' }
+  alias: { h: 'help', v: 'version' },
+  unknown: (arg) => {
+    unknownArgs.push(arg)
+    return false
+  }
 })
 
 function printHelp () {
@@ -62,6 +68,15 @@ if (argv.help) {
 if (argv.version) {
   printVersion()
   process.exit(EXIT_SUCCESS)
+}
+
+const extraArgs = [...unknownArgs, ...argv._]
+if (extraArgs.length > 0) {
+  for (const arg of extraArgs) {
+    console.error(chalk.red(`Unknown option: ${arg}`))
+  }
+  console.error('Run wp-deployer --help to see available options.')
+  process.exit(EXIT_CONFIG)
 }
 
 const pkgPath = path.join(process.cwd(), 'package.json')

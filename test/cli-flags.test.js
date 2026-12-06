@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
@@ -53,4 +54,50 @@ describe('CLI flags', () => {
     assert.strictEqual(r.status, 0, r.stderr)
     assert.match(r.stdout, /--config\b/)
   })
+})
+
+describe('CLI unknown arguments', () => {
+  function setupProject () {
+    const root = fs.mkdtempSync(path.join(tmpdir(), 'wpdep-cli-flags-'))
+    fs.mkdirSync(path.join(root, 'dist'))
+    fs.writeFileSync(path.join(root, 'dist', 'plugin.php'), '<?php\n')
+    fs.writeJsonSync(path.join(root, 'package.json'), {
+      name: 'cli-flags',
+      version: '1.0.0',
+      wpDeployer: {
+        username: 'jane',
+        buildDir: 'dist',
+        tmpDir: path.join(root, 'wc')
+      }
+    })
+
+    const bin = path.join(root, 'bin')
+    fs.mkdirSync(bin)
+    const marker = path.join(root, 'svn-called')
+    fs.writeFileSync(path.join(bin, 'svn'), `#!/bin/sh\ntouch "${marker}"\nexit 0\n`)
+    fs.chmodSync(path.join(bin, 'svn'), 0o755)
+
+    return { root, bin, marker }
+  }
+
+  for (const arg of ['--dryrun', '--asset', 'stray']) {
+    it(`rejects ${arg} before running svn`, (t) => {
+      const { root, bin, marker } = setupProject()
+      t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+
+      const r = spawnSync(process.execPath, [indexJs, arg], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: [bin, process.env.PATH].filter(Boolean).join(path.delimiter)
+        }
+      })
+
+      assert.strictEqual(r.status, 1)
+      assert.match(r.stderr, /Unknown option: /)
+      assert.match(r.stderr, /--help/)
+      assert.strictEqual(fs.existsSync(marker), false, 'svn must not run for unknown arguments')
+    })
+  }
 })

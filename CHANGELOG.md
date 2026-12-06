@@ -5,6 +5,7 @@
 - Fixed: checkout, commit, and tag operations stream SVN output and prompts live instead of buffering
 - Fixed: a missing `package.json#name` now fails slug validation instead of deploying to `undefined`
 - Fixed: each run uses a private `wp-deployer-<slug>-*` working directory under `tmpDir` instead of a predictable shared path
+- Changed: unknown CLI options and stray arguments are rejected with exit code 1 instead of being ignored
 - Changed: the working-copy path is printed on dry-run and on failure
 - Changed: `slug` must contain only lowercase letters, numbers, and hyphens (WordPress.org format)
 - Changed: `tmpDir` must be an absolute path
