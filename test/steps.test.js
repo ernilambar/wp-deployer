@@ -31,7 +31,15 @@ function createRecordingExec (options = {}) {
 function createRecordingFs (tree = {}) {
   const copies = []
   const removed = []
+  const written = []
   return {
+    mkdtempSync (prefix) {
+      return `${prefix}XXXXXX`
+    },
+    writeFileSync (file, data) {
+      written.push({ file, data })
+    },
+    written,
     copySync (src, dest) {
       copies.push({ src, dest })
     },
@@ -73,12 +81,7 @@ describe('createPluginSteps', () => {
   function tagCheck () {
     return {
       cmd: 'svn',
-      args: [
-        'info',
-        '--force-interactive',
-        '--username=jane',
-        `${baseSettings.url}tags/${baseSettings.newVersion}/`
-      ],
+      args: ['info', '--non-interactive', `${baseSettings.url}tags/${baseSettings.newVersion}/`],
       opts: {}
     }
   }
@@ -95,8 +98,8 @@ describe('createPluginSteps', () => {
 
   function addArgs (s) {
     return [
-      { cmd: 'svn', args: ['resolve', '--accept', 'working', '-R', '.'], opts: { cwd: path.join(svnPath, s) } },
-      { cmd: 'svn', args: ['add', '--force', '.'], opts: { cwd: path.join(svnPath, s), maxBuffer: baseSettings.maxBuffer } },
+      { cmd: 'svn', args: ['resolve', '--accept', 'working', '-R', '.'], opts: { cwd: path.join(svnPath, s), stdio: 'ignore' } },
+      { cmd: 'svn', args: ['add', '--force', '.'], opts: { cwd: path.join(svnPath, s), stdio: 'ignore' } },
       { cmd: 'svn', args: ['status'], opts: { cwd: path.join(svnPath, s), maxBuffer: baseSettings.maxBuffer } }
     ]
   }
@@ -293,11 +296,15 @@ describe('createPluginSteps', () => {
     }
     const trunk = path.join(svnPath, 'trunk')
     const deleteCall = exec.calls.find((c) => c.args[0] === 'delete')
+    const tmpDir = path.join(os.tmpdir(), 'wp-deployer-XXXXXX')
+    const targetsFile = path.join(tmpDir, 'targets')
     assert.deepStrictEqual(deleteCall, {
       cmd: 'svn',
-      args: ['delete', '--', 'my file.png@', 'icon@2x.png@'],
-      opts: { cwd: trunk }
+      args: ['delete', '--targets', targetsFile],
+      opts: { cwd: trunk, stdio: 'ignore' }
     })
+    assert.deepStrictEqual(fs.written, [{ file: targetsFile, data: 'my file.png@\nicon@2x.png@\n' }])
+    assert(fs.removed.some((r) => r.path === tmpDir), 'targets temp dir is removed')
 
     const noDeleteExec = createRecordingExec()
     const noDeleteSteps = createPluginSteps({ ...baseSettings, deployTag: false }, helpersWith(noDeleteExec, fs))
@@ -371,7 +378,7 @@ describe('createThemeSteps', () => {
   function versionCheck (version) {
     return {
       cmd: 'svn',
-      args: ['info', '--force-interactive', '--username=jane', `${baseSettings.url}${version}/`],
+      args: ['info', '--non-interactive', `${baseSettings.url}${version}/`],
       opts: {}
     }
   }
@@ -395,8 +402,8 @@ describe('createThemeSteps', () => {
 
   function addArgs (dir) {
     return [
-      { cmd: 'svn', args: ['resolve', '--accept', 'working', '-R', '.'], opts: { cwd: dir } },
-      { cmd: 'svn', args: ['add', '--force', '.'], opts: { cwd: dir, maxBuffer: baseSettings.maxBuffer } },
+      { cmd: 'svn', args: ['resolve', '--accept', 'working', '-R', '.'], opts: { cwd: dir, stdio: 'ignore' } },
+      { cmd: 'svn', args: ['add', '--force', '.'], opts: { cwd: dir, stdio: 'ignore' } },
       { cmd: 'svn', args: ['status'], opts: { cwd: dir, maxBuffer: baseSettings.maxBuffer } }
     ]
   }
