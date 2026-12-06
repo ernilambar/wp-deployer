@@ -2,7 +2,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { createPluginSteps, createThemeSteps } from '../lib/steps.js'
+import { createPluginSteps, createSvnExec, createThemeSteps } from '../lib/steps.js'
 import { DeployError } from '../lib/deploy-error.js'
 import { EXIT_CONFIG } from '../lib/exit-codes.js'
 
@@ -82,7 +82,7 @@ describe('createPluginSteps', () => {
     return {
       cmd: 'svn',
       args: ['info', '--non-interactive', `${baseSettings.url}tags/${baseSettings.newVersion}/`],
-      opts: {}
+      opts: { timeout: 60000 }
     }
   }
 
@@ -379,7 +379,7 @@ describe('createThemeSteps', () => {
     return {
       cmd: 'svn',
       args: ['info', '--non-interactive', `${baseSettings.url}${version}/`],
-      opts: {}
+      opts: { timeout: 60000 }
     }
   }
 
@@ -505,5 +505,15 @@ describe('createThemeSteps', () => {
     const steps = createThemeSteps(baseSettings, helpersWith(exec, fs))
     const result = await steps[0](baseSettings)
     assert.strictEqual(result, baseSettings)
+  })
+})
+
+describe('createSvnExec', () => {
+  it('rejects with a timeout message when a captured command exceeds its timeout', async () => {
+    const exec = createSvnExec()
+    await assert.rejects(
+      () => exec(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { timeout: 200 }),
+      /timed out after 0\.2s/
+    )
   })
 })
