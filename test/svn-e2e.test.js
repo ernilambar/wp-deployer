@@ -15,6 +15,8 @@ import { resolveSettings } from '../lib/config.js'
 import { validateSvnUrl } from '../lib/validators/index.js'
 import { createPluginSteps, createThemeSteps, createSvnExec } from '../lib/steps.js'
 import { runPreflightSync } from '../lib/preflight.js'
+import { DeployError } from '../lib/deploy-error.js'
+import { EXIT_CONFIG } from '../lib/exit-codes.js'
 
 const exec = createSvnExec()
 
@@ -86,6 +88,14 @@ function withWorkingCopy (settings) {
 
 function assertSameFileContent (svnCatOutput, expected) {
   assert.strictEqual(svnCatOutput.replace(/\r?\n$/, ''), expected.replace(/\r?\n$/, ''))
+}
+
+async function runSteps (steps, settings) {
+  let s = settings
+  for (const step of steps) {
+    s = await step(s)
+  }
+  return s
 }
 
 describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, () => {
@@ -235,6 +245,42 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
     assert.ok(!tagList.includes('.stale-dotfile'), `tag stale dotfile: ${tagList}`)
   })
 
+  it('plugin: aborts when tags/<version> already exists', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'wpdep-e2e-tag-'))
+    const { url } = createPluginRepo(root)
+    svnRun(['copy', `${url}trunk`, `${url}tags/1.0.0`, '-m', 'existing tag'])
+    const trunkRevision = svnRun(['info', '--show-item', 'revision', `${url}trunk`])
+
+    const buildDir = path.join(root, 'dist')
+    mkdirSync(buildDir, { recursive: true })
+    writeFileSync(path.join(buildDir, 'plugin.php'), '<?php\n')
+
+    const pkg = {
+      name: 'tag-collision',
+      version: '1.0.0',
+      wpDeployer: {
+        username: 'e2euser',
+        slug: 'tag-collision',
+        tmpDir: path.join(root, 'wc'),
+        buildDir: path.join(buildDir) + path.sep
+      }
+    }
+
+    const { settings: resolved, error } = resolveSettings(pkg)
+    assert.strictEqual(error, null)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
+    runPreflightSync(settings, { fs }, { checkCommands: false })
+
+    const steps = createPluginSteps(settings, { exec, fs, dryRun: false })
+    await assert.rejects(
+      () => runSteps(steps, settings),
+      (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /Tag 1\.0\.0 already exists/.test(e.message)
+    )
+
+    assert.deepStrictEqual(fs.readdirSync(settings.svnPath), [])
+    assert.strictEqual(svnRun(['info', '--show-item', 'revision', `${url}trunk`]), trunkRevision)
+  })
+
   it('theme: pipeline commits newVersion directory from earlierVersion tag', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'wpdep-e2e-t-'))
     const { url } = createThemeRepo(root)
@@ -278,5 +324,80 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
 
     const wcStyle = path.join(settings.svnPath, '2.0.0', 'style.css')
     assertSameFileContent(readFileSync(wcStyle, 'utf8'), css)
+  })
+
+  it('theme: aborts when earlierVersion does not exist', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'wpdep-e2e-tearlier-'))
+    const { url } = createThemeRepo(root)
+    const revisionBefore = svnRun(['info', '--show-item', 'revision', url])
+
+    const buildDir = path.join(root, 'dist')
+    mkdirSync(buildDir, { recursive: true })
+    writeFileSync(path.join(buildDir, 'style.css'), '/* next */\n')
+
+    const pkg = {
+      name: 'theme-earlier-missing',
+      version: '2.0.0',
+      wpDeployer: {
+        username: 'e2euser',
+        repoType: 'theme',
+        slug: 'theme-earlier-missing',
+        earlierVersion: '0.9.0',
+        tmpDir: path.join(root, 'wc'),
+        buildDir: path.join(buildDir) + path.sep
+      }
+    }
+
+    const { settings: resolved, error } = resolveSettings(pkg)
+    assert.strictEqual(error, null)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
+    runPreflightSync(settings, { fs }, { checkCommands: false })
+
+    const steps = createThemeSteps(settings, { exec, fs, dryRun: false })
+    await assert.rejects(
+      () => runSteps(steps, settings),
+      (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /Earlier version 0\.9\.0 does not exist/.test(e.message)
+    )
+
+    assert.deepStrictEqual(fs.readdirSync(settings.svnPath), [])
+    assert.strictEqual(svnRun(['info', '--show-item', 'revision', url]), revisionBefore)
+  })
+
+  it('theme: aborts when newVersion already exists', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'wpdep-e2e-tnew-'))
+    const { url } = createThemeRepo(root)
+    svnRun(['mkdir', `${url}2.0.0`, '-m', 'existing version'])
+    const revisionBefore = svnRun(['info', '--show-item', 'revision', url])
+
+    const buildDir = path.join(root, 'dist')
+    mkdirSync(buildDir, { recursive: true })
+    writeFileSync(path.join(buildDir, 'style.css'), '/* next */\n')
+
+    const pkg = {
+      name: 'theme-new-exists',
+      version: '2.0.0',
+      wpDeployer: {
+        username: 'e2euser',
+        repoType: 'theme',
+        slug: 'theme-new-exists',
+        earlierVersion: '1.0.0',
+        tmpDir: path.join(root, 'wc'),
+        buildDir: path.join(buildDir) + path.sep
+      }
+    }
+
+    const { settings: resolved, error } = resolveSettings(pkg)
+    assert.strictEqual(error, null)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
+    runPreflightSync(settings, { fs }, { checkCommands: false })
+
+    const steps = createThemeSteps(settings, { exec, fs, dryRun: false })
+    await assert.rejects(
+      () => runSteps(steps, settings),
+      (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /Tag 2\.0\.0 already exists/.test(e.message)
+    )
+
+    assert.deepStrictEqual(fs.readdirSync(settings.svnPath), [])
+    assert.strictEqual(svnRun(['info', '--show-item', 'revision', url]), revisionBefore)
   })
 })

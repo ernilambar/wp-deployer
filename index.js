@@ -182,7 +182,7 @@ const wpDeployer = async () => {
   } catch (err) {
     console.error(chalk.cyan(`Working copy: ${settings.svnPath}`))
     console.error(chalk.red(err?.message || err))
-    return EXIT_RUNTIME
+    return err instanceof DeployError ? err.exitCode : EXIT_RUNTIME
   }
 }
 

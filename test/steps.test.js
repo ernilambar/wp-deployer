@@ -3,12 +3,26 @@ import os from 'node:os'
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { createPluginSteps, createThemeSteps } from '../lib/steps.js'
+import { DeployError } from '../lib/deploy-error.js'
+import { EXIT_CONFIG } from '../lib/exit-codes.js'
 
-function createRecordingExec (responses = {}) {
+function notFound (url) {
+  const message =
+    `svn info failed: svn: warning: W170000: URL '${url}' non-existent in revision 1\n` +
+    "svn: E200009: Could not display info for all targets because some targets don't exist"
+  const err = new Error(message)
+  err.stderr = message
+  throw err
+}
+
+function createRecordingExec (options = {}) {
   const calls = []
   const fn = (cmd, args, opts = {}) => {
     calls.push({ cmd, args, opts })
-    return Promise.resolve(responses[args[0]] ?? '')
+    if (args[0] === 'info' && options.info) {
+      return Promise.resolve().then(() => options.info(args[args.length - 1]))
+    }
+    return Promise.resolve((options.responses ?? {})[args[0]] ?? '')
   }
   fn.calls = calls
   return fn
@@ -56,6 +70,19 @@ describe('createPluginSteps', () => {
     return { exec, fs }
   }
 
+  function tagCheck () {
+    return {
+      cmd: 'svn',
+      args: [
+        'info',
+        '--force-interactive',
+        '--username=jane',
+        `${baseSettings.url}tags/${baseSettings.newVersion}/`
+      ],
+      opts: {}
+    }
+  }
+
   function coArgs (dir) {
     return [
       'co',
@@ -86,7 +113,7 @@ describe('createPluginSteps', () => {
 
   it('plugin dry-run omits commit and remote tag; still checks out, clears, adds', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: notFound })
     const steps = createPluginSteps(baseSettings, { exec, fs, dryRun: true })
     let s = baseSettings
     for (const step of steps) {
@@ -94,6 +121,7 @@ describe('createPluginSteps', () => {
     }
 
     assert.deepStrictEqual(exec.calls, [
+      tagCheck(),
       { cmd: 'svn', args: coArgs('trunk'), opts: { stdio: 'inherit' } },
       ...addArgs('trunk')
     ])
@@ -104,7 +132,7 @@ describe('createPluginSteps', () => {
 
   it('full plugin (deployTrunk + deployTag) runs expected svn commands and cwd', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: notFound })
     const steps = createPluginSteps(baseSettings, helpersWith(exec, fs))
     let s = baseSettings
     for (const step of steps) {
@@ -113,6 +141,7 @@ describe('createPluginSteps', () => {
 
     const trunk = path.join(svnPath, 'trunk')
     assert.deepStrictEqual(exec.calls, [
+      tagCheck(),
       { cmd: 'svn', args: coArgs('trunk'), opts: { stdio: 'inherit' } },
       ...addArgs('trunk'),
       {
@@ -140,7 +169,7 @@ describe('createPluginSteps', () => {
     ])
   })
 
-  it('plugin with deployTag false omits tag step', async () => {
+  it('plugin with deployTag false omits the remote check and tag step', async () => {
     const fs = createRecordingFs()
     const exec = createRecordingExec()
     const settings = { ...baseSettings, deployTag: false }
@@ -164,7 +193,7 @@ describe('createPluginSteps', () => {
 
   it('plugin with deployAssets and dryRun skips trunk, tag, and assets commits', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: notFound })
     const settings = { ...baseSettings, deployAssets: true }
     const steps = createPluginSteps(settings, { exec, fs, dryRun: true })
     let s = settings
@@ -173,6 +202,7 @@ describe('createPluginSteps', () => {
     }
 
     assert.deepStrictEqual(exec.calls, [
+      tagCheck(),
       { cmd: 'svn', args: coArgs('trunk'), opts: { stdio: 'inherit' } },
       ...addArgs('trunk'),
       { cmd: 'svn', args: coArgs('assets'), opts: { stdio: 'inherit' } },
@@ -187,7 +217,7 @@ describe('createPluginSteps', () => {
 
   it('plugin with deployAssets true includes assets checkout, copy, svn add, commit with cwd', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: notFound })
     const settings = { ...baseSettings, deployAssets: true }
     const steps = createPluginSteps(settings, helpersWith(exec, fs))
     let s = settings
@@ -197,6 +227,7 @@ describe('createPluginSteps', () => {
 
     const assets = path.join(svnPath, 'assets')
     assert.deepStrictEqual(exec.calls, [
+      tagCheck(),
       { cmd: 'svn', args: coArgs('trunk'), opts: { stdio: 'inherit' } },
       ...addArgs('trunk'),
       {
@@ -232,10 +263,29 @@ describe('createPluginSteps', () => {
     ])
   })
 
+  it('aborts when the tag already exists', async () => {
+    const exec = createRecordingExec()
+    const steps = createPluginSteps(baseSettings, helpersWith(exec, createRecordingFs()))
+    await assert.rejects(
+      () => steps[0](baseSettings),
+      (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /Tag 1\.0\.0 already exists/.test(e.message)
+    )
+    assert.strictEqual(exec.calls.length, 1)
+  })
+
+  it('aborts when the remote check fails for a non-not-found reason', async () => {
+    const exec = createRecordingExec({
+      info: () => { throw new Error('svn info failed: svn: E170013: Unable to connect to a repository') }
+    })
+    const steps = createPluginSteps(baseSettings, helpersWith(exec, createRecordingFs()))
+    await assert.rejects(() => steps[0](baseSettings), /E170013/)
+    assert.strictEqual(exec.calls.length, 1)
+  })
+
   it('deletes only missing paths, preserving spaces and @, and skips delete when none', async () => {
     const fs = createRecordingFs()
     const status = '!       my file.png\n!       icon@2x.png\n?       new file.txt\n'
-    const exec = createRecordingExec({ status })
+    const exec = createRecordingExec({ responses: { status } })
     const steps = createPluginSteps({ ...baseSettings, deployTag: false }, helpersWith(exec, fs))
     let s = baseSettings
     for (const step of steps) {
@@ -260,10 +310,11 @@ describe('createPluginSteps', () => {
   it('clearTrunk removes dotfiles and keeps .svn', async () => {
     const trunk = path.join(svnPath, 'trunk')
     const fs = createRecordingFs({ [trunk]: ['.svn', '.htaccess', 'old.php'] })
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: notFound })
     const steps = createPluginSteps(baseSettings, helpersWith(exec, fs))
     await steps[0](baseSettings)
     await steps[1](baseSettings)
+    await steps[2](baseSettings)
 
     assert.deepStrictEqual(fs.removed.map((r) => r.path), [
       trunk,
@@ -274,7 +325,7 @@ describe('createPluginSteps', () => {
 
   it('first step receives settings and returns settings', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: notFound })
     const steps = createPluginSteps(baseSettings, helpersWith(exec, fs))
     const result = await steps[0](baseSettings)
     assert.strictEqual(result, baseSettings)
@@ -317,6 +368,31 @@ describe('createThemeSteps', () => {
     return { exec, fs }
   }
 
+  function versionCheck (version) {
+    return {
+      cmd: 'svn',
+      args: ['info', '--force-interactive', '--username=jane', `${baseSettings.url}${version}/`],
+      opts: {}
+    }
+  }
+
+  function themeInfo (url) {
+    if (url.endsWith(`/${baseSettings.newVersion}/`)) notFound(url)
+    return ''
+  }
+
+  function coArgs () {
+    return [
+      'co',
+      '--depth',
+      'immediates',
+      '--force-interactive',
+      '--username=jane',
+      `${baseSettings.url}/`,
+      svnPath
+    ]
+  }
+
   function addArgs (dir) {
     return [
       { cmd: 'svn', args: ['resolve', '--accept', 'working', '-R', '.'], opts: { cwd: dir } },
@@ -337,7 +413,7 @@ describe('createThemeSteps', () => {
 
   it('theme dry-run omits final svn commit', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: themeInfo })
     const steps = createThemeSteps(baseSettings, { exec, fs, dryRun: true })
     let s = baseSettings
     for (const step of steps) {
@@ -346,16 +422,13 @@ describe('createThemeSteps', () => {
 
     const verDir = path.join(svnPath, baseSettings.newVersion)
     assert.deepStrictEqual(exec.calls, [
+      versionCheck('1.0.0'),
+      versionCheck('2.0.0'),
+      { cmd: 'svn', args: coArgs(), opts: { stdio: 'inherit' } },
       {
         cmd: 'svn',
-        args: [
-          'co',
-          '--force-interactive',
-          '--username=jane',
-          `${baseSettings.url}/`,
-          svnPath
-        ],
-        opts: { stdio: 'inherit' }
+        args: ['update', '--set-depth', 'infinity', '1.0.0'],
+        opts: { cwd: svnPath, stdio: 'inherit' }
       },
       { cmd: 'svn', args: ['copy', '1.0.0', '2.0.0'], opts: { cwd: svnPath } },
       ...addArgs(verDir)
@@ -368,7 +441,7 @@ describe('createThemeSteps', () => {
 
   it('theme pipeline runs expected svn commands, cwd, and copySync destinations', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: themeInfo })
     const steps = createThemeSteps(baseSettings, helpersWith(exec, fs))
     let s = baseSettings
     for (const step of steps) {
@@ -377,16 +450,13 @@ describe('createThemeSteps', () => {
 
     const verDir = path.join(svnPath, baseSettings.newVersion)
     assert.deepStrictEqual(exec.calls, [
+      versionCheck('1.0.0'),
+      versionCheck('2.0.0'),
+      { cmd: 'svn', args: coArgs(), opts: { stdio: 'inherit' } },
       {
         cmd: 'svn',
-        args: [
-          'co',
-          '--force-interactive',
-          '--username=jane',
-          `${baseSettings.url}/`,
-          svnPath
-        ],
-        opts: { stdio: 'inherit' }
+        args: ['update', '--set-depth', 'infinity', '1.0.0'],
+        opts: { cwd: svnPath, stdio: 'inherit' }
       },
       { cmd: 'svn', args: ['copy', '1.0.0', '2.0.0'], opts: { cwd: svnPath } },
       ...addArgs(verDir),
@@ -402,9 +472,29 @@ describe('createThemeSteps', () => {
     ])
   })
 
+  it('aborts when earlierVersion does not exist', async () => {
+    const exec = createRecordingExec({ info: notFound })
+    const steps = createThemeSteps(baseSettings, helpersWith(exec, createRecordingFs()))
+    await assert.rejects(
+      () => steps[0](baseSettings),
+      (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /Earlier version 1\.0\.0 does not exist/.test(e.message)
+    )
+    assert.strictEqual(exec.calls.length, 1)
+  })
+
+  it('aborts when newVersion already exists', async () => {
+    const exec = createRecordingExec()
+    const steps = createThemeSteps(baseSettings, helpersWith(exec, createRecordingFs()))
+    await assert.rejects(
+      () => steps[0](baseSettings),
+      (e) => e instanceof DeployError && e.exitCode === EXIT_CONFIG && /Tag 2\.0\.0 already exists/.test(e.message)
+    )
+    assert.strictEqual(exec.calls.length, 2)
+  })
+
   it('first step receives settings and returns settings', async () => {
     const fs = createRecordingFs()
-    const exec = createRecordingExec()
+    const exec = createRecordingExec({ info: themeInfo })
     const steps = createThemeSteps(baseSettings, helpersWith(exec, fs))
     const result = await steps[0](baseSettings)
     assert.strictEqual(result, baseSettings)
