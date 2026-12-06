@@ -5,13 +5,19 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,20 +26,26 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: npm
 
-      - name: Build release notes from changelog
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Read release notes from changelog
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           notes="$(npx --yes @nilambar/flatlog@2.1.0 get-release-notes "$version")"
           [ -n "$notes" ] || { echo "no notes for $version" >&2; exit 1; }
+          printf '%s\n' "$notes" > "$RUNNER_TEMP/changelog-notes.md"
+
+      - name: Build release body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
           # The current tag has no release yet, so "latest" is the previous
           # stable release. Wrong for backport releases; use git-describe there.
           previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
           {
-            printf '%s\n' "$notes"
+            cat "$RUNNER_TEMP/changelog-notes.md"
             if [ -n "$previous" ] && [ "$previous" != "$GITHUB_REF_NAME" ]; then
               printf '\n**Full Changelog**: %s/%s/compare/%s...%s\n' \
                 "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous" "$GITHUB_REF_NAME"
