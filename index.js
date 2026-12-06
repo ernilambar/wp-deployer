@@ -148,19 +148,18 @@ const wpDeployer = async () => {
     }
   }
 
-  fs.ensureDirSync(settings.tmpDir)
-  settings.svnPath = fs.mkdtempSync(path.join(settings.tmpDir, `wp-deployer-${settings.slug}-`))
-
   try {
     runPreflightSync(settings, { fs })
   } catch (e) {
     if (e instanceof DeployError) {
-      console.error(chalk.cyan(`Working copy: ${settings.svnPath}`))
       console.error(chalk.red(e.message))
       return e.exitCode
     }
     throw e
   }
+
+  fs.ensureDirSync(settings.tmpDir)
+  settings.svnPath = fs.mkdtempSync(path.join(settings.tmpDir, `wp-deployer-${settings.slug}-`))
 
   const helpers = { exec, fs, dryRun }
   const steps = settings.repoType === 'plugin'

@@ -395,7 +395,7 @@ describe('createThemeSteps', () => {
       'immediates',
       '--force-interactive',
       '--username=jane',
-      `${baseSettings.url}/`,
+      baseSettings.url,
       svnPath
     ]
   }

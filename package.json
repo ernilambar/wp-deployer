@@ -1,6 +1,6 @@
 {
   "name": "wp-deployer",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "Deploy WordPress plugin and theme to the WordPress.org repo.",
   "keywords": [
     "WordPress",
@@ -29,7 +29,9 @@
   "scripts": {
     "lint": "eslint",
     "format": "eslint --fix",
-    "test": "node --test"
+    "test": "node --test",
+    "changelog": "flatlog",
+    "changelog:validate": "flatlog validate"
   },
   "dependencies": {
     "ajv": "^8.20.0",
@@ -38,6 +40,7 @@
     "minimist": "^1.2.8"
   },
   "devDependencies": {
+    "@nilambar/flatlog": "^2.1.0",
     "eslint": "^10.14.0",
     "neostandard": "^0.14.1"
   },
