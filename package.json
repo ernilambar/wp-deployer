@@ -27,11 +27,11 @@
     "lib"
   ],
   "scripts": {
-    "lint": "eslint",
-    "format": "eslint --fix",
-    "test": "node --test",
     "changelog": "flatlog",
-    "changelog:validate": "flatlog validate"
+    "changelog:validate": "flatlog validate",
+    "format": "eslint --fix",
+    "lint": "eslint",
+    "test": "node --test"
   },
   "dependencies": {
     "ajv": "^8.20.0",
