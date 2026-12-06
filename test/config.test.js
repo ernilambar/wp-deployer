@@ -1,4 +1,3 @@
-import path from 'node:path'
 import os from 'node:os'
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
@@ -104,16 +103,11 @@ describe('resolveSettings', () => {
     assert.ok(errorMessage && /wpDeployer\.url is not supported/.test(errorMessage))
   })
 
-  it('normalizes svnPath from tmpDir + slug (tmpDir with trailing slash)', () => {
-    const pkg = { ...basePkg, wpDeployer: { username: 'jane', tmpDir: '/tmp/' } }
-    const { settings } = resolveSettings(pkg)
-    assert.strictEqual(settings.svnPath, path.join('/tmp', 'my-plugin'))
-  })
-
-  it('normalizes svnPath when tmpDir has no trailing slash', () => {
+  it('does not compute svnPath (working copy is created per run)', () => {
     const pkg = { ...basePkg, wpDeployer: { username: 'jane', tmpDir: '/var/cache' } }
     const { settings } = resolveSettings(pkg)
-    assert.strictEqual(settings.svnPath, path.join('/var/cache', 'my-plugin'))
+    assert.strictEqual(settings.tmpDir, '/var/cache')
+    assert.ok(!Object.prototype.hasOwnProperty.call(settings, 'svnPath'))
   })
 
   it('normalizes buildDir with trailing slash', () => {
@@ -164,7 +158,6 @@ describe('resolveSettings', () => {
       'https://plugins.svn.wordpress.org/custom-slug/',
       'default plugin url must use slug, not pkg.name'
     )
-    assert.strictEqual(settings.svnPath, path.join(os.tmpdir(), 'custom-slug'))
     assert.strictEqual(settings.mainFile, 'custom-slug.php')
   })
 
@@ -177,7 +170,6 @@ describe('resolveSettings', () => {
     const { settings, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
     assert.strictEqual(settings.url, 'https://plugins.svn.wordpress.org/real-wp-slug/')
-    assert.strictEqual(settings.svnPath, path.join(os.tmpdir(), 'real-wp-slug'))
     assert.strictEqual(settings.mainFile, 'real-wp-slug.php')
   })
 
@@ -195,14 +187,14 @@ describe('resolveSettings', () => {
     const { settings, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
     assert.strictEqual(settings.url, 'https://themes.svn.wordpress.org/theme-slug-on-org/')
-    assert.strictEqual(settings.svnPath, path.join(os.tmpdir(), 'theme-slug-on-org'))
     assert.strictEqual(settings.mainFile, 'theme-slug-on-org.php')
   })
 
-  it('defaults svnPath to os.tmpdir + slug when tmpDir not set', () => {
+  it('keeps default tmpDir and leaves svnPath unset when tmpDir not set', () => {
     const pkg = { ...basePkg, wpDeployer: { username: 'jane' } }
     const { settings } = resolveSettings(pkg)
-    assert.strictEqual(settings.svnPath, path.join(os.tmpdir(), 'my-plugin'))
+    assert.strictEqual(settings.tmpDir, os.tmpdir())
+    assert.strictEqual(settings.svnPath, undefined)
   })
 
   it('keeps explicit mainFile when wpDeployer sets it (even if slug differs)', () => {
@@ -323,7 +315,8 @@ describe('resolveSettings', () => {
     const pkg = { ...basePkg, wpDeployer: { username: 'jane', tmpDir: '/var/tmp/my cache' } }
     const { settings, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
-    assert.strictEqual(settings.svnPath, path.join('/var/tmp/my cache', 'my-plugin'))
+    assert.strictEqual(settings.tmpDir, '/var/tmp/my cache')
+    assert.strictEqual(settings.svnPath, undefined)
   })
 
   it('returns invalid_config when merged settings fail JSON Schema (wrong type)', () => {

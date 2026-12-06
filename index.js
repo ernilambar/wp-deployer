@@ -133,10 +133,14 @@ const wpDeployer = async () => {
     }
   }
 
+  fs.ensureDirSync(settings.tmpDir)
+  settings.svnPath = fs.mkdtempSync(path.join(settings.tmpDir, `wp-deployer-${settings.slug}-`))
+
   try {
     runPreflightSync(settings, { fs })
   } catch (e) {
     if (e instanceof DeployError) {
+      console.error(chalk.cyan(`Working copy: ${settings.svnPath}`))
       console.error(chalk.red(e.message))
       return e.exitCode
     }
@@ -154,12 +158,14 @@ const wpDeployer = async () => {
       s = await step(s)
     }
     if (dryRun) {
+      console.log(chalk.cyan(`Working copy: ${settings.svnPath}`))
       console.log(chalk.green('Dry run finished — working copy prepared; no changes were pushed to WordPress.org.'))
     } else {
       console.log(chalk.green('Finished successfully.'))
     }
     return EXIT_SUCCESS
   } catch (err) {
+    console.error(chalk.cyan(`Working copy: ${settings.svnPath}`))
     console.error(chalk.red(err?.message || err))
     return EXIT_RUNTIME
   }

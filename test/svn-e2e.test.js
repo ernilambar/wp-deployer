@@ -77,6 +77,13 @@ function withLocalSvnUrl (settings, fileUrl) {
   return settings
 }
 
+/** Mirror index.js: create a private per-run working copy. */
+function withWorkingCopy (settings) {
+  fs.ensureDirSync(settings.tmpDir)
+  settings.svnPath = mkdtempSync(path.join(settings.tmpDir, `wp-deployer-${settings.slug}-`))
+  return settings
+}
+
 function assertSameFileContent (svnCatOutput, expected) {
   assert.strictEqual(svnCatOutput.replace(/\r?\n$/, ''), expected.replace(/\r?\n$/, ''))
 }
@@ -107,7 +114,7 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
 
     const { settings: resolved, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
-    const settings = withLocalSvnUrl(resolved, url)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
 
     const helpers = { exec, fs, dryRun: false }
     runPreflightSync(settings, { fs }, { checkCommands: false })
@@ -154,7 +161,7 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
 
     const { settings: resolved, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
-    const settings = withLocalSvnUrl(resolved, url)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
 
     const helpers = { exec, fs, dryRun: true }
     runPreflightSync(settings, { fs }, { checkCommands: false })
@@ -204,7 +211,7 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
 
     const { settings: resolved, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
-    const settings = withLocalSvnUrl(resolved, url)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
 
     const helpers = { exec, fs, dryRun: false }
     runPreflightSync(settings, { fs }, { checkCommands: false })
@@ -252,7 +259,7 @@ describe('SVN fixture e2e (svnadmin create)', { skip: !svnToolsAvailable() }, ()
 
     const { settings: resolved, error } = resolveSettings(pkg)
     assert.strictEqual(error, null)
-    const settings = withLocalSvnUrl(resolved, url)
+    const settings = withWorkingCopy(withLocalSvnUrl(resolved, url))
 
     const helpers = { exec, fs, dryRun: false }
     runPreflightSync(settings, { fs }, { checkCommands: false })

@@ -4,6 +4,8 @@
 - Fixed: deploy commands no longer run through a shell, so filenames with spaces or `@` and stale dotfiles deploy correctly
 - Fixed: checkout, commit, and tag operations stream SVN output and prompts live instead of buffering
 - Fixed: a missing `package.json#name` now fails slug validation instead of deploying to `undefined`
+- Fixed: each run uses a private `wp-deployer-<slug>-*` working directory under `tmpDir` instead of a predictable shared path
+- Changed: the working-copy path is printed on dry-run and on failure
 - Changed: `slug` must contain only lowercase letters, numbers, and hyphens (WordPress.org format)
 - Changed: `tmpDir` must be an absolute path
 - Changed: usernames may contain dots and `@`

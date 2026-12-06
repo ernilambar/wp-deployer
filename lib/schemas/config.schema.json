@@ -17,8 +17,7 @@
     "assetsDir",
     "tmpDir",
     "earlierVersion",
-    "newVersion",
-    "svnPath"
+    "newVersion"
   ],
   "properties": {
     "slug": { "type": "string", "minLength": 1 },
